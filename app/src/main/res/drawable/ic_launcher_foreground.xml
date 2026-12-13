@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material Symbols "movie_edit" by Google, Apache License 2.0. See THIRD_PARTY_NOTICES.md. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="2.75"
+        android:scaleY="2.75"
+        android:translateX="21"
+        android:translateY="21">
+        <path
+            android:fillColor="#E8C39A"
+            android:pathData="M4,20q-0.825,0 -1.412,-0.587T2,18L2,6q0,-0.825 0.588,-1.412T4,4l2,4h3L7,4h2l2,4h3l-2,-4h2l2,4h3l-2,-4h3q0.825,0 1.413,0.588T22,6v4.275q-0.95,-0.425 -2.025,-0.25T18.1,11L12,17.1L12,20ZM14,21v-3.075l5.525,-5.5q0.225,-0.225 0.5,-0.325t0.55,-0.1q0.3,0 0.575,0.113t0.5,0.337l0.925,0.925q0.2,0.225 0.313,0.5t0.112,0.55t-0.1,0.563t-0.325,0.512l-5.5,5.5ZM20.575,15.4l0.925,-0.975l-0.925,-0.925l-0.95,0.95Z" />
+    </group>
+</vector>
