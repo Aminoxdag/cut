@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>خلّاط اللقطات</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0a09;--box:#191512;--line:#382d25;--ink:#f1ebe5;--mute:#9d9189;--go:#8d5f3f}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:560px;padding:20px 16px 48px;background:var(--bg);color:var(--ink);font:500 17px/1.6 Tajawal,sans-serif}
+h1{font-size:34px;margin:0}
+p{color:var(--mute);margin:4px 0}
+h2{font-size:18px;margin:22px 0 8px}
+textarea{width:100%;min-height:150px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--box);color:var(--ink);font:15px/1.8 monospace;direction:ltr}
+.row{display:flex;gap:8px}
+button,.btn{flex:1;display:block;width:100%;min-height:56px;padding:12px;border-radius:14px;border:2px solid var(--line);background:var(--box);color:var(--ink);font:800 18px Tajawal,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+button.on{border-color:var(--go);background:#33241a}
+.main{background:var(--go);border-color:var(--go);margin-top:24px;min-height:66px;font-size:22px}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid #d6b08a}
+#strip{display:flex;gap:2px;height:42px;margin:18px 0 6px;direction:ltr}
+#strip i{flex-basis:0;border-radius:3px;opacity:.25}
+#strip i.done{opacity:1}
+#status{white-space:pre-line}
+video{width:100%;max-height:60vh;border-radius:14px;margin:12px 0;background:#000}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>خلّاط اللقطات</h1>
+<p>الصق روابطك، اختر المدة، وخذ فيديو واحد من لقطات عشوائية.</p>
+
+<h2>روابط الفيديو (كل رابط في سطر)</h2>
+<textarea id="links" placeholder="https://example.com/video1.mp4"></textarea>
+<label class="btn" style="margin-top:8px">أو أضف فيديوهات من جهازك<input id="files" type="file" accept="video/*" multiple hidden></label>
+<p id="picked"></p>
+
+<h2>مدة الفيديو (بالدقائق)</h2>
+<div class="row" data-k="total"><button data-v="60" class="on">1</button><button data-v="120">2</button><button data-v="180">3</button><button data-v="240">4</button><button data-v="300">5</button></div>
+<h2>طول كل لقطة</h2>
+<div class="row" data-k="clip"><button data-v="3">3 ثوانٍ</button><button data-v="5">5 ثوانٍ</button><button data-v="10">10 ثوانٍ</button><button data-v="0" class="on">عشوائي</button></div>
+<h2>شكل الفيديو</h2>
+<div class="row" data-k="shape"><button data-v="1080x1920" class="on">طولي</button><button data-v="1920x1080">عرضي</button></div>
+
+<button class="main" id="go">اصنع الفيديو</button>
+<div id="strip"></div>
+<p id="status" role="status"></p>
+
+<div id="result" hidden>
+  <video id="preview" controls playsinline></video>
+  <div class="row"><button id="share">حفظ في الصور</button><a class="btn" id="dl">تنزيل MP4</a></div>
+</div>
+
+<script type="importmap">{"imports":{"mediabunny":"https://cdn.jsdelivr.net/npm/mediabunny@1.50.5/dist/bundles/mediabunny.min.mjs"}}</script>
+<script type="module">
+const $ = id => document.getElementById(id);
+const opt = { total: '60', clip: '0', shape: '1080x1920' };
+const colors = ['#8d5f3f','#c9a27e','#77716b','#5f4432','#bdb5ad','#a8784f','#4d4743'];
+const say = t => $('status').textContent = t;
+let outFile, outUrl;
+
+document.querySelectorAll('[data-k]').forEach(row => row.onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  [...row.children].forEach(x => x.classList.toggle('on', x === b));
+  opt[row.dataset.k] = b.dataset.v;
+});
+$('files').onchange = () => $('picked').textContent = `ملفات من الجهاز: ${$('files').files.length}`;
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+// clip = 0 يعني طول عشوائي لكل لقطة (من 1.5 إلى 14 ثانية)
+function plan(sources, total, clip) {
+  const n = sources.length, lens = [];
+  for (let left = total; left > 0.05;) {
+    let l = clip || 1.5 + Math.random() ** 1.6 * 12.5;
+    if (lens.length < n) l = Math.min(l, total / n);
+    l = Math.min(l, left);
+    if (left - l < 1) l = left;
+    lens.push(l); left -= l;
+  }
+  const groups = sources.map(() => []);
+  shuffle(lens).forEach((l, k) => groups[k % n].push(l));
+  return shuffle(groups.flatMap((g, i) => {
+    const s = sources[i], slot = s.dur / g.length;
+    return g.map((want, j) => {
+      const len = Math.min(want, s.dur);
+      const start = Math.max(0, Math.min(j * slot + Math.random() * Math.max(0, slot - len), s.dur - len));
+      return { s, i, start, len };
+    });
+  }));
+}
+
+$('go').onclick = async () => {
+  const urls = $('links').value.split(/\s+/).filter(Boolean);
+  const files = [...$('files').files];
+  if (!urls.length && !files.length) return say('الصق رابطاً واحداً على الأقل.');
+  if (!window.VideoEncoder) return say('متصفحك لا يدعم صناعة الفيديو. حدّث النظام أو استخدم Chrome.');
+  $('go').disabled = true; $('result').hidden = true; $('strip').innerHTML = '';
+  let lock;
+  try {
+    lock = await navigator.wakeLock?.request('screen').catch(() => null);
+    say('جاري تحميل مكتبة الفيديو…');
+    const M = await import('mediabunny');
+
+    const sources = [], failed = [], mute = [];
+    for (const item of [...urls, ...files]) {
+      const name = item.name || item;
+      say('فحص: ' + name);
+      try {
+        const input = new M.Input({ formats: M.ALL_FORMATS,
+          source: typeof item === 'string' ? new M.UrlSource(item) : new M.BlobSource(item) });
+        const v = await input.getPrimaryVideoTrack();
+        if (!v || !await v.canDecode()) throw 0;
+        let a = await input.getPrimaryAudioTrack(), full = null;
+        const first = await v.getFirstTimestamp();
+        const dur = await v.computeDuration() - first;
+        if (!a) mute.push(name + ' (ما فيه مسار صوت)');
+        else if (!await a.canDecode()) {
+          // بديل للأجهزة التي لا تفك الصوت بـ WebCodecs: يحمّل الملف كاملاً
+          try {
+            const bytes = await (typeof item === 'string' ? await fetch(item) : item).arrayBuffer();
+            full = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(bytes);
+          } catch { mute.push(`${name} (ترميز الصوت ${a.codec} غير مدعوم)`); }
+          a = null;
+        }
+        sources.push({ v, a, full, first, dur });
+      } catch { failed.push(name); }
+    }
+    if (!sources.length) throw new Error('ما انفتح أي فيديو. تأكد أن الرابط مباشر وأن الموقع يسمح بالوصول (CORS).');
+
+    const clips = plan(sources, +opt.total, +opt.clip);
+    const bars = clips.map(c => {
+      const el = document.createElement('i');
+      el.style.cssText = `flex-grow:${c.len};background:${colors[c.i % colors.length]}`;
+      return $('strip').appendChild(el);
+    });
+
+    const [w, h] = opt.shape.split('x').map(Number);
+    const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const g = canvas.getContext('2d');
+    const output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: false }), target: new M.BufferTarget() });
+    const video = new M.CanvasSource(canvas, { codec: 'avc', bitrate: 12000000 });
+    output.addVideoTrack(video, { frameRate: 30 });
+    if (!await M.canEncodeAudio('aac')) {
+      const aac = await import('https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@1.50.5/dist/bundles/mediabunny-aac-encoder.min.mjs');
+      aac.registerAacEncoder();
+    }
+    const audio = new M.AudioBufferSource({ codec: 'aac', bitrate: 128000 });
+    output.addAudioTrack(audio);
+    await output.start();
+
+    // كل إطار يُرسم أولاً على لوحة جانبية ويُفحص، والأسود لا يدخل الفيديو أبداً
+    const make = (cw, ch) => Object.assign(document.createElement('canvas'), { width: cw, height: ch });
+    const stage = make(w, h), sg = stage.getContext('2d');
+    const probe = make(32, 32).getContext('2d', { willReadFrequently: true });
+    const grab = x => {
+      const k = Math.min(w / x.displayWidth, h / x.displayHeight);
+      const dw = x.displayWidth * k, dh = x.displayHeight * k;
+      sg.fillStyle = '#000'; sg.fillRect(0, 0, w, h);
+      x.draw(sg, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      probe.drawImage(stage, 0, 0, 32, 32);
+      return probe.getImageData(0, 0, 32, 32).data.some((v, i) => i % 4 !== 3 && v > 28);
+    };
+    let frame = 0, elapsed = 0;
+    for (let n = 0; n < clips.length; n++) {
+      const c = clips[n], start = c.s.first + c.start;
+      say(`لقطة ${n + 1} من ${clips.length} — خلّ الصفحة مفتوحة`);
+      elapsed += c.len;
+      const count = Math.round(elapsed * 30) - frame;
+      const it = new M.VideoSampleSink(c.s.v).samples(start, start + c.len + 2);
+      const read = async () => (await it.next()).value;
+      let cur = await read(), next = cur && await read(), good = false;
+      // تخطي أي سواد في بداية اللقطة
+      while (cur && !(good = grab(cur))) { cur.close(); cur = next; next = cur && await read(); }
+      const from = cur ? Math.max(start, cur.timestamp) : start;
+      let drawn = cur;
+      for (let i = 0; i < count; i++) {
+        while (next && next.timestamp <= from + i / 30) {
+          cur.close(); cur = next; next = await read();
+        }
+        if (cur && cur !== drawn) { good = grab(cur); drawn = cur; }
+        if (good) g.drawImage(stage, 0, 0);
+        await video.add(frame++ / 30, 1 / 30);
+      }
+      cur?.close(); next?.close(); await it.return();
+
+      const ctx = new OfflineAudioContext(2, count * 1600, 48000);
+      const play = (buffer, when, offset) => {
+        const node = ctx.createBufferSource();
+        node.buffer = buffer; node.connect(ctx.destination);
+        node.start(when, offset);
+      };
+      if (c.s.full) play(c.s.full, 0, from - c.s.first);
+      else if (c.s.a) for await (const { buffer, timestamp } of new M.AudioBufferSink(c.s.a).buffers(from, from + c.len)) {
+        const t = timestamp - from;
+        play(buffer, Math.max(0, t), Math.max(0, -t));
+      }
+      await audio.add(await ctx.startRendering());
+      bars[n].className = 'done';
+    }
+    say('جاري حفظ الملف…');
+    await output.finalize();
+
+    outFile = new File([output.target.buffer], `mix-${Date.now()}.mp4`, { type: 'video/mp4' });
+    URL.revokeObjectURL(outUrl);
+    outUrl = URL.createObjectURL(outFile);
+    $('preview').src = $('dl').href = outUrl;
+    $('dl').download = outFile.name;
+    $('share').hidden = !navigator.canShare?.({ files: [outFile] });
+    $('result').hidden = false;
+    $('dl').click();
+    say('الفيديو جاهز وبدأ تنزيله.' + (mute.length ? '\nبدون صوت:\n' + mute.join('\n') : '') +
+      (failed.length ? '\nروابط ما انفتحت:\n' + failed.join('\n') : ''));
+  } catch (e) {
+    say('تعذّر إكمال الفيديو: ' + e.message);
+  } finally {
+    $('go').disabled = false;
+    lock?.release();
+  }
+};
+$('share').onclick = () => navigator.share({ files: [outFile] }).catch(() => {});
+</script>
+</body>
+</html>
