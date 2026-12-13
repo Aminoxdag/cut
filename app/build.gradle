@@ -6,6 +6,10 @@ android {
     namespace "com.aminoxdag.cut"
     compileSdk 35
 
+    sourceSets {
+        main.assets.srcDir(layout.buildDirectory.dir("generated/cutAssets"))
+    }
+
     defaultConfig {
         applicationId "com.aminoxdag.cut"
         minSdk 29
@@ -24,6 +28,15 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+def copyWebAppAssets = tasks.register("copyWebAppAssets", Copy) {
+    from(rootProject.file("index.html"))
+    into(layout.buildDirectory.dir("generated/cutAssets"))
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(copyWebAppAssets)
 }
 
 dependencies {
